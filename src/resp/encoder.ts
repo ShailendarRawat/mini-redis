@@ -1,0 +1,5 @@
+export const simple = (s: string) => `+${s}\r\n`;
+export const error = (s: string) => `-ERR ${s}\r\n`;
+export const integer = (n: number) => `:${n}\r\n`;
+export const bulk = (s: string | null) =>
+  s === null ? "$-1\r\n" : `$${Buffer.byteLength(s)}\r\n${s}\r\n`;
