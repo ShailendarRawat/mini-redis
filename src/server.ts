@@ -7,6 +7,9 @@ import { Store } from "./store/store.js";
 const PORT = 6380;
 const store = new Store(); // one store shared by all clients
 
+// Background cleanup of expired keys nobody has touched.
+setInterval(() => store.sweep(), 1000).unref();
+
 const server = net.createServer((socket) => {
   let pending: Buffer = Buffer.alloc(0);
 
