@@ -1,4 +1,17 @@
-type Entry = { value: string; expiresAt: number | null };
+export class WrongTypeError extends Error {
+  constructor() {
+    super("WRONGTYPE Operation against a key holding the wrong kind of value");
+  }
+}
+
+type DataMap = {
+  string: string;
+  list: string[];
+  hash: Map<string, string>;
+  set: Set<string>;
+};
+type Kind = keyof DataMap;
+type Entry = { kind: Kind; data: DataMap[Kind]; expiresAt: number | null };
 
 export class Store {
   private data = new Map<string, Entry>();
@@ -16,18 +29,43 @@ export class Store {
     return e;
   }
 
-  get(key: string): string | null {
-    return this.live(key)?.value ?? null;
+  // Returns the data if the key exists with the right kind, undefined if missing,
+  // and throws WrongTypeError if the key holds a different kind.
+  private read<K extends Kind>(key: string, kind: K): DataMap[K] | undefined {
+    const e = this.live(key);
+    if (!e) return undefined;
+    if (e.kind !== kind) throw new WrongTypeError();
+    return e.data as DataMap[K];
   }
 
-  // A plain SET replaces the old value and clears any old TTL.
+  private getOrCreate<K extends Kind>(key: string, kind: K, make: () => DataMap[K]): DataMap[K] {
+    const existing = this.read(key, kind);
+    if (existing !== undefined) return existing;
+    const data = make();
+    this.data.set(key, { kind, data, expiresAt: null });
+    return data;
+  }
+
+  // Redis deletes a collection as soon as it becomes empty.
+  private dropIfEmpty(key: string, size: number): void {
+    if (size === 0) this.data.delete(key);
+  }
+
+  // ---------- strings ----------
+  get(key: string): string | null {
+    return this.read(key, "string") ?? null;
+  }
+
+  // SET replaces whatever was there (any kind) and clears any old TTL.
   set(key: string, value: string, ttlMs?: number): void {
     this.data.set(key, {
-      value,
+      kind: "string",
+      data: value,
       expiresAt: ttlMs === undefined ? null : this.now() + ttlMs,
     });
   }
 
+  // ---------- generic ----------
   del(key: string): boolean {
     if (!this.live(key)) return false;
     return this.data.delete(key);
@@ -35,6 +73,10 @@ export class Store {
 
   has(key: string): boolean {
     return this.live(key) !== undefined;
+  }
+
+  type(key: string): string {
+    return this.live(key)?.kind ?? "none";
   }
 
   expire(key: string, ttlMs: number): boolean {
@@ -70,5 +112,116 @@ export class Store {
       }
     }
     return removed;
+  }
+
+  // ---------- lists ----------
+  lpush(key: string, values: string[]): number {
+    const list = this.getOrCreate(key, "list", () => []);
+    for (const v of values) list.unshift(v);
+    return list.length;
+  }
+
+  rpush(key: string, values: string[]): number {
+    const list = this.getOrCreate(key, "list", () => []);
+    list.push(...values);
+    return list.length;
+  }
+
+  lpop(key: string): string | null {
+    const list = this.read(key, "list");
+    if (!list) return null;
+    const v = list.shift() ?? null;
+    this.dropIfEmpty(key, list.length);
+    return v;
+  }
+
+  rpop(key: string): string | null {
+    const list = this.read(key, "list");
+    if (!list) return null;
+    const v = list.pop() ?? null;
+    this.dropIfEmpty(key, list.length);
+    return v;
+  }
+
+  llen(key: string): number {
+    return this.read(key, "list")?.length ?? 0;
+  }
+
+  // Both ends are inclusive and may be negative (-1 = last element).
+  lrange(key: string, start: number, stop: number): string[] {
+    const list = this.read(key, "list");
+    if (!list) return [];
+    const len = list.length;
+    if (start < 0) start = len + start;
+    if (stop < 0) stop = len + stop;
+    start = Math.max(start, 0);
+    stop = Math.min(stop, len - 1);
+    if (start > stop) return [];
+    return list.slice(start, stop + 1);
+  }
+
+  // ---------- hashes ----------
+  // Returns how many fields were newly created (updates don't count).
+  hset(key: string, pairs: [string, string][]): number {
+    const hash = this.getOrCreate(key, "hash", () => new Map());
+    let added = 0;
+    for (const [f, v] of pairs) {
+      if (!hash.has(f)) added++;
+      hash.set(f, v);
+    }
+    return added;
+  }
+
+  hget(key: string, field: string): string | null {
+    return this.read(key, "hash")?.get(field) ?? null;
+  }
+
+  hdel(key: string, fields: string[]): number {
+    const hash = this.read(key, "hash");
+    if (!hash) return 0;
+    let removed = 0;
+    for (const f of fields) if (hash.delete(f)) removed++;
+    this.dropIfEmpty(key, hash.size);
+    return removed;
+  }
+
+  // Flat list: field1, value1, field2, value2, ...
+  hgetall(key: string): string[] {
+    const hash = this.read(key, "hash");
+    if (!hash) return [];
+    const out: string[] = [];
+    for (const [f, v] of hash) out.push(f, v);
+    return out;
+  }
+
+  // ---------- sets ----------
+  sadd(key: string, members: string[]): number {
+    const set = this.getOrCreate(key, "set", () => new Set());
+    let added = 0;
+    for (const m of members) {
+      if (!set.has(m)) {
+        set.add(m);
+        added++;
+      }
+    }
+    return added;
+  }
+
+  srem(key: string, members: string[]): number {
+    const set = this.read(key, "set");
+    if (!set) return 0;
+    let removed = 0;
+    for (const m of members) if (set.delete(m)) removed++;
+    this.dropIfEmpty(key, set.size);
+    return removed;
+  }
+
+  smembers(key: string): string[] {
+    const set = this.read(key, "set");
+    return set ? [...set] : [];
+  }
+
+  sismember(key: string, member: string): boolean {
+    return this.read(key, "set")?.has(member) ?? false;
   }
 }
