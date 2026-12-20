@@ -93,6 +93,19 @@ export class Store {
     return true;
   }
 
+  // Absolute expiry time (ms since epoch). Used by PEXPIREAT and AOF replay.
+  expireAt(key: string, at: number): boolean {
+    const e = this.live(key);
+    if (!e) return false;
+    e.expiresAt = at;
+    return true;
+  }
+
+  // Absolute expiry time in ms, or null if the key is missing or has no TTL.
+  expiresAtMs(key: string): number | null {
+    return this.live(key)?.expiresAt ?? null;
+  }
+
   // -2 = key missing, -1 = no expiry, otherwise milliseconds left.
   ttlMs(key: string): number {
     const e = this.live(key);

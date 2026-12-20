@@ -68,6 +68,13 @@ const handlers = new Map<string, Handler>([
     return integer(store.expire(args[1]!, n * 1000) ? 1 : 0);
   }],
 
+  ["PEXPIREAT", (args, store) => {
+    if (args.length !== 3) return wrongArgs("PEXPIREAT");
+    const at = Number(args[2]);
+    if (!Number.isInteger(at)) return error(NOT_INT);
+    return integer(store.expireAt(args[1]!, at) ? 1 : 0);
+  }],
+
   ["TTL", (args, store) => {
     if (args.length !== 2) return wrongArgs("TTL");
     const ms = store.ttlMs(args[1]!);

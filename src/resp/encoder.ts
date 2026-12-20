@@ -7,3 +7,7 @@ export const wrongType = () =>
   "-WRONGTYPE Operation against a key holding the wrong kind of value\r\n";
 export const array = (items: (string | null)[]) =>
   `*${items.length}\r\n` + items.map((i) => bulk(i)).join("");
+
+// Encodes a command the way a client would send it (used for the AOF file).
+export const command = (args: string[]) =>
+  `*${args.length}\r\n` + args.map((a) => `$${Buffer.byteLength(a)}\r\n${a}\r\n`).join("");
