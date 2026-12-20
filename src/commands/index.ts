@@ -152,3 +152,7 @@ export function execute(args: string[], store: Store): string {
     throw e;
   }
 }
+
+export function isKnownCommand(name: string): boolean {
+  return handlers.has(name.toUpperCase());
+}
