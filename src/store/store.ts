@@ -4,6 +4,30 @@ export class WrongTypeError extends Error {
   }
 }
 
+export class NotIntegerError extends Error {
+  constructor(message = "value is not an integer or out of range") {
+    super(message);
+  }
+}
+
+// Strict integer parsing: "12" and "-3" are fine; "1.5", "abc", " 7" and "" are not.
+export function parseInteger(s: string): number | null {
+  if (!/^-?\d+$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+// Converts a glob pattern (* and ?) to a regex. Every other character is literal.
+function globToRegex(pattern: string): RegExp {
+  let re = "";
+  for (const ch of pattern) {
+    if (ch === "*") re += ".*";
+    else if (ch === "?") re += ".";
+    else re += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp("^" + re + "$", "s");
+}
+
 type DataMap = {
   string: string;
   list: string[];
@@ -125,6 +149,47 @@ export class Store {
       }
     }
     return removed;
+  }
+
+  // ---------- counters ----------
+  // Adds delta to the integer stored in a string key (a missing key counts as 0).
+  // Keeps the key's TTL, like Redis.
+  incrBy(key: string, delta: number): number {
+    const e = this.live(key);
+    if (e && e.kind !== "string") throw new WrongTypeError();
+    let current = 0;
+    if (e) {
+      const parsed = parseInteger(e.data as string);
+      if (parsed === null) throw new NotIntegerError();
+      current = parsed;
+    }
+    const next = current + delta;
+    if (!Number.isSafeInteger(next)) {
+      throw new NotIntegerError("increment or decrement would overflow");
+    }
+    if (e) e.data = String(next);
+    else this.data.set(key, { kind: "string", data: String(next), expiresAt: null });
+    return next;
+  }
+
+  // ---------- keyspace ----------
+  keys(pattern: string): string[] {
+    const re = globToRegex(pattern);
+    const out: string[] = [];
+    for (const key of [...this.data.keys()]) {
+      if (this.live(key) && re.test(key)) out.push(key);
+    }
+    return out;
+  }
+
+  dbsize(): number {
+    let n = 0;
+    for (const key of [...this.data.keys()]) if (this.live(key)) n++;
+    return n;
+  }
+
+  flushAll(): void {
+    this.data.clear();
   }
 
   // ---------- lists ----------

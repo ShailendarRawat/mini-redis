@@ -8,6 +8,7 @@ const WRITE_COMMANDS = new Set([
   "SET", "DEL", "EXPIRE", "PEXPIREAT", "PERSIST",
   "LPUSH", "RPUSH", "LPOP", "RPOP",
   "HSET", "HDEL", "SADD", "SREM",
+  "INCR", "DECR", "INCRBY", "DECRBY", "FLUSHALL",
 ]);
 
 export class Aof {

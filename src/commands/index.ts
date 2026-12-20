@@ -1,4 +1,4 @@
-import { Store, WrongTypeError } from "../store/store.js";
+import { Store, WrongTypeError, NotIntegerError, parseInteger } from "../store/store.js";
 import { simple, error, bulk, integer, array, wrongType } from "../resp/encoder.js";
 
 type Handler = (args: string[], store: Store) => string;
@@ -75,6 +75,52 @@ const handlers = new Map<string, Handler>([
     return integer(store.expireAt(args[1]!, at) ? 1 : 0);
   }],
 
+  // ---------- counters ----------
+  ["INCR", (args, store) =>
+    args.length !== 2 ? wrongArgs("INCR") : integer(store.incrBy(args[1]!, 1))],
+
+  ["DECR", (args, store) =>
+    args.length !== 2 ? wrongArgs("DECR") : integer(store.incrBy(args[1]!, -1))],
+
+  ["INCRBY", (args, store) => {
+    if (args.length !== 3) return wrongArgs("INCRBY");
+    const n = parseInteger(args[2]!);
+    if (n === null) return error(NOT_INT);
+    return integer(store.incrBy(args[1]!, n));
+  }],
+
+  ["DECRBY", (args, store) => {
+    if (args.length !== 3) return wrongArgs("DECRBY");
+    const n = parseInteger(args[2]!);
+    if (n === null) return error(NOT_INT);
+    return integer(store.incrBy(args[1]!, -n));
+  }],
+
+  // ---------- keyspace and server ----------
+  ["KEYS", (args, store) =>
+    args.length !== 2 ? wrongArgs("KEYS") : array(store.keys(args[1]!))],
+
+  ["DBSIZE", (args, store) =>
+    args.length !== 1 ? wrongArgs("DBSIZE") : integer(store.dbsize())],
+
+  ["FLUSHALL", (args, store) => {
+    if (args.length !== 1) return wrongArgs("FLUSHALL");
+    store.flushAll();
+    return simple("OK");
+  }],
+
+  ["INFO", (_args, store) => {
+    const lines = [
+      "# Server",
+      "mini_redis_version:0.1.0",
+      `uptime_in_seconds:${Math.floor(process.uptime())}`,
+      "",
+      "# Keyspace",
+      `keys:${store.dbsize()}`,
+    ];
+    return bulk(lines.join("\r\n") + "\r\n");
+  }],
+
   ["TTL", (args, store) => {
     if (args.length !== 2) return wrongArgs("TTL");
     const ms = store.ttlMs(args[1]!);
@@ -149,6 +195,7 @@ export function execute(args: string[], store: Store): string {
     return handler(args, store);
   } catch (e) {
     if (e instanceof WrongTypeError) return wrongType();
+    if (e instanceof NotIntegerError) return error(e.message);
     throw e;
   }
 }
