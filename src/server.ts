@@ -5,14 +5,18 @@ import { Store } from "./store/store.js";
 import { Aof } from "./aof.js";
 import { createSession, handle } from "./session.js";
 
-const PORT = 6380;
-const AOF_PATH = process.env.MINI_REDIS_AOF ?? "appendonly.aof";
+const PORT = Number(process.env.MINI_REDIS_PORT ?? 6380);
+const AOF_PATH = process.env.MINI_REDIS_AOF ?? "appendonly.aof"; // "off" disables persistence
 
 const store = new Store(); // one store shared by all clients
-const aof = new Aof(AOF_PATH);
+const aof = AOF_PATH === "off" ? null : new Aof(AOF_PATH);
 
-const replayed = aof.load(store);
-console.log(`AOF: replayed ${replayed} commands from ${AOF_PATH}`);
+if (aof) {
+  const replayed = aof.load(store);
+  console.log(`AOF: replayed ${replayed} commands from ${AOF_PATH}`);
+} else {
+  console.log("AOF: disabled (data will not survive a restart)");
+}
 
 // Background cleanup of expired keys nobody has touched.
 setInterval(() => store.sweep(), 1000).unref();
@@ -37,7 +41,7 @@ const server = net.createServer((socket) => {
       if (result.args.length === 0) continue;
 
       // Logging to the AOF happens inside handle, before the reply is returned.
-      const reply = handle(result.args, store, session, (a, r, s) => aof.log(a, r, s));
+      const reply = handle(result.args, store, session, (a, r, s) => aof?.log(a, r, s));
       socket.write(reply);
     }
   });
@@ -48,7 +52,7 @@ const server = net.createServer((socket) => {
 function shutdown() {
   console.log("shutting down...");
   server.close();
-  aof.close(); // flush to disk
+  aof?.close(); // flush to disk
   process.exit(0);
 }
 process.on("SIGINT", shutdown);
