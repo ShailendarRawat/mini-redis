@@ -5,7 +5,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "test": "vitest run",
-    "bench": "node benchmarks/bench.mjs"
+    "bench": "node benchmarks/bench.mjs",
+    "bench:all": "node benchmarks/run-all.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
