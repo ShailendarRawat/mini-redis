@@ -9,7 +9,7 @@ A Redis-compatible in-memory database server written from scratch in TypeScript,
 - **RESP protocol** parser and encoder, including partial reads, pipelined commands and inline commands
 - **Data types:** strings, lists, hashes and sets, with `WRONGTYPE` errors like Redis
 - **Key expiry:** lazy expiry plus a background sweep (`SET ... EX/PX`, `EXPIRE`, `TTL`, `PERSIST`)
-- **Persistence:** append-only file (AOF) with replay on start, absolute expiry times, and recovery from a half-written tail
+- **Persistence:** append-only file (AOF) with replay on start, absolute expiry times, recovery from a half-written tail, and log compaction (`REWRITEAOF` plus automatic rewrite)
 - **Transactions:** `MULTI` / `EXEC` / `DISCARD` with per-connection state
 - **Atomic counters:** `INCR`, `DECR`, `INCRBY`, `DECRBY`
 - **Utilities:** `KEYS`, `DBSIZE`, `FLUSHALL`, `INFO`, `TYPE`
@@ -46,6 +46,8 @@ node tests/send.mjs "MULTI" "SET a 1" "INCR a" "EXEC"   # several commands on on
 |---|---|---|
 | `MINI_REDIS_PORT` | `6380` | TCP port to listen on |
 | `MINI_REDIS_AOF` | `appendonly.aof` | AOF file path, or `off` to disable persistence |
+| `MINI_REDIS_AOF_REWRITE_MIN_SIZE` | `67108864` | Never auto-rewrite a log smaller than this many bytes |
+| `MINI_REDIS_AOF_REWRITE_PERCENT` | `100` | Auto-rewrite once the log has grown by this percent since the last rewrite |
 
 ### Docker
 
@@ -91,6 +93,7 @@ benchmarks/          load-testing tool
 - **AOF stores absolute expiry times.** `SET k v EX 10` is logged as `SET k v` plus `PEXPIREAT k <timestamp>`, so replaying the log later does not give the key a fresh 10 seconds.
 - **Write-ahead logging.** Writes go to the file before the reply is sent, and the file is `fsync`ed once per second, the same trade-off as Redis `appendfsync everysec`. A crash of the process loses nothing, and a power cut can lose up to about one second.
 - **Crash recovery.** If the server dies in the middle of a write, the incomplete command at the end of the file is detected and truncated on the next start.
+- **AOF rewrite (compaction).** The log is replaced by a minimal snapshot of the current data (`SET`, `RPUSH`, `HSET`, `SADD` plus absolute `PEXPIREAT`), written to a temp file, `fsync`ed, then swapped in with an atomic `rename`, so a crash leaves either the complete old log or the complete new one. It runs when you send `REWRITEAOF`, or automatically once the log passes a minimum size and has grown by a set percentage. Because commands run on a single thread, nothing can slip in between the snapshot and the swap.
 - **Empty collections are deleted automatically,** matching Redis behavior.
 
 ## Benchmarks
@@ -125,7 +128,7 @@ npx tsc --noEmit     # strict type check
 
 - Integers are JavaScript numbers, so counters stop at 2^53 - 1 instead of Redis's 64-bit range.
 - `LPUSH` uses `Array.unshift`, which is O(n). A deque or linked list would make it O(1).
-- The AOF only grows. There is no rewrite or compaction step yet.
+- The AOF rewrite is synchronous: the server is paused while the snapshot is written, so a very large dataset causes a noticeable pause. Redis avoids this by forking a child process and buffering new writes meanwhile.
 - `WATCH` (optimistic locking) is not implemented.
 - `EXEC` writes its commands to the AOF one by one, so a crash in the middle could leave part of a transaction in the log. Redis wraps them in `MULTI`/`EXEC`.
 - Wrong-arity commands inside `MULTI` are reported at `EXEC` time, not at queue time.

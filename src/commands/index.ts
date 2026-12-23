@@ -8,6 +8,9 @@ const wrongArgs = (cmd: string) =>
 
 const NOT_INT = "value is not an integer or out of range";
 
+// Server-level actions the command table cannot reach on its own. server.ts fills these in at startup.
+export const hooks: { rewriteAof: (() => string) | null } = { rewriteAof: null };
+
 const handlers = new Map<string, Handler>([
   // ---------- connection ----------
   ["PING", (args) => {
@@ -119,6 +122,17 @@ const handlers = new Map<string, Handler>([
       `keys:${store.dbsize()}`,
     ];
     return bulk(lines.join("\r\n") + "\r\n");
+  }],
+
+  ["REWRITEAOF", (args) => {
+    if (args.length !== 1) return wrongArgs("REWRITEAOF");
+    const rewrite = hooks.rewriteAof;
+    if (!rewrite) return error("AOF persistence is disabled");
+    try {
+      return simple(rewrite());
+    } catch (e) {
+      return error(`AOF rewrite failed: ${(e as Error).message.replace(/[\r\n]+/g, " ")}`);
+    }
   }],
 
   ["TTL", (args, store) => {

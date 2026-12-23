@@ -1,19 +1,40 @@
 import net from "node:net";
 import { parseCommand } from "./resp/parser.js";
 import { error } from "./resp/encoder.js";
+import { hooks } from "./commands/index.js";
 import { Store } from "./store/store.js";
 import { Aof } from "./aof.js";
 import { createSession, handle } from "./session.js";
 
-const PORT = Number(process.env.MINI_REDIS_PORT ?? 6380);
+function envInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined) return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) {
+    console.error(`${name} must be a non-negative integer, got "${raw}"`);
+    process.exit(1);
+  }
+  return n;
+}
+
+const PORT = envInt("MINI_REDIS_PORT", 6380);
 const AOF_PATH = process.env.MINI_REDIS_AOF ?? "appendonly.aof"; // "off" disables persistence
+const REWRITE_MIN_SIZE = envInt("MINI_REDIS_AOF_REWRITE_MIN_SIZE", 64 * 1024 * 1024);
+const REWRITE_PERCENT = envInt("MINI_REDIS_AOF_REWRITE_PERCENT", 100);
 
 const store = new Store(); // one store shared by all clients
-const aof = AOF_PATH === "off" ? null : new Aof(AOF_PATH);
+const aof =
+  AOF_PATH === "off"
+    ? null
+    : new Aof(AOF_PATH, { minRewriteSize: REWRITE_MIN_SIZE, growthPercent: REWRITE_PERCENT });
 
 if (aof) {
   const replayed = aof.load(store);
   console.log(`AOF: replayed ${replayed} commands from ${AOF_PATH}`);
+  hooks.rewriteAof = () => {
+    const { before, after } = aof.rewrite();
+    return `AOF rewritten: ${before} -> ${after} bytes`;
+  };
 } else {
   console.log("AOF: disabled (data will not survive a restart)");
 }

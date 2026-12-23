@@ -192,6 +192,30 @@ export class Store {
     this.data.clear();
   }
 
+  // ---------- snapshot ----------
+  // Yields the commands that rebuild the current dataset from scratch (used by the AOF rewrite).
+  // Expired keys are skipped, and expiry times are written as absolute timestamps.
+  *dump(): Generator<string[]> {
+    const CHUNK = 500;
+    for (const key of [...this.data.keys()]) {
+      const e = this.live(key);
+      if (!e) continue;
+      if (e.kind === "string") {
+        yield ["SET", key, e.data as string];
+      } else if (e.kind === "list") {
+        const list = e.data as string[];
+        for (let i = 0; i < list.length; i += CHUNK) yield ["RPUSH", key, ...list.slice(i, i + CHUNK)];
+      } else if (e.kind === "hash") {
+        const flat = [...(e.data as Map<string, string>)].flat();
+        for (let i = 0; i < flat.length; i += CHUNK * 2) yield ["HSET", key, ...flat.slice(i, i + CHUNK * 2)];
+      } else {
+        const members = [...(e.data as Set<string>)];
+        for (let i = 0; i < members.length; i += CHUNK) yield ["SADD", key, ...members.slice(i, i + CHUNK)];
+      }
+      if (e.expiresAt !== null) yield ["PEXPIREAT", key, String(e.expiresAt)];
+    }
+  }
+
   // ---------- lists ----------
   lpush(key: string, values: string[]): number {
     const list = this.getOrCreate(key, "list", () => []);
