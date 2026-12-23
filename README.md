@@ -108,9 +108,9 @@ Results (fill in from your own run):
 
 | Setup | SET ops/sec | GET ops/sec | INCR ops/sec |
 |---|---|---|---|
-| AOF off, 50 clients, no pipelining | 127,579 | 139,699 | 145,041 |
-| AOF off, 50 clients, pipeline 16 | 358,464 | 405,032 | 424,543 |
-| AOF on (fsync every second), 50 clients | 72,391 | 135,347 | 78,053 |
+| AOF off, 50 clients, no pipelining | 127,560 | 138,840 | 142,911 |
+| AOF off, 50 clients, pipeline 16 | 353,059 | 400,801 | 420,252 |
+| AOF on (fsync every second), 50 clients | 76,871 | 135,278 | 81,828 |
 
 Machine: Apple M2 (8 cores), Node v25.9.0, Darwin arm64. The benchmark tool runs on the same machine as the server and shares its CPU, so the numbers are indicative, not absolute.
 

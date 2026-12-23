@@ -1,30 +1,30 @@
-Run on 2026-12-22T14:38:21.240Z
+Run on 2026-12-23T14:29:55.410Z
 Machine: Apple M2 (8 cores), Node v25.9.0, Darwin arm64
 
 == AOF off, 50 clients, no pipelining ==
 50 clients, 100000 requests per test, pipeline 1, value 16 bytes, port 6391
 
 command      ops/sec    p50 ms (per request)    p99 ms    max ms
-SET          127,579                    0.34      0.86      5.78
-GET          139,699                    0.32      0.73      1.86
-INCR         145,041                    0.31      0.65      1.10
-RPUSH        136,189                    0.34      0.71      2.43
+SET          127,560                    0.34      0.89      2.70
+GET          138,840                    0.33      0.69      1.61
+INCR         142,911                    0.32      0.66      1.73
+RPUSH        134,777                    0.34      0.71      1.66
 
 == AOF off, 50 clients, pipeline 16 ==
 50 clients, 100000 requests per test, pipeline 16, value 16 bytes, port 6391
 
 command      ops/sec      p50 ms (per batch)    p99 ms    max ms
-SET          358,464                    2.09      4.33      6.04
-GET          405,032                    1.92      3.84      4.16
-INCR         424,543                    1.79      3.60      4.60
-RPUSH        367,167                    2.03      4.08      6.30
+SET          353,059                    2.08      4.27     40.15
+GET          400,801                    1.93      3.85      4.60
+INCR         420,252                    1.84      3.62      4.06
+RPUSH        368,772                    2.06      4.11      6.26
 
 == AOF on (fsync every second), 50 clients ==
 50 clients, 100000 requests per test, pipeline 1, value 16 bytes, port 6391
 
 command      ops/sec    p50 ms (per request)    p99 ms    max ms
-SET           72,391                    0.64      1.30      6.45
-GET          135,347                    0.33      0.71      4.67
-INCR          78,053                    0.61      1.23      5.21
-RPUSH         69,392                    0.63      2.05     29.77
+SET           76,871                    0.59      1.21     16.88
+GET          135,278                    0.34      0.73      5.71
+INCR          81,828                    0.57      1.17      7.44
+RPUSH         79,849                    0.59      1.20      5.28
 
